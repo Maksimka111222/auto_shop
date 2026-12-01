@@ -1,5 +1,6 @@
 """Магазин: каталог із пошуком і фільтрами, кошик, оформлення замовлення."""
 import re
+from xml.parsers.expat import errors
 
 from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
 
@@ -46,7 +47,29 @@ def parse_price(value):
         return None
 
 
-# ---------------------------------------------------------------- каталог
+def clamp_quantity(value, maximum=MAX_QUANTITY):
+    try:
+        quantity = int(value)
+    except (TypeError, ValueError):
+        quantity = 1
+    return max(0, min(quantity, maximum))
+
+
+def validate_checkout(form, cart_is_empty):
+    errors = []
+    if not form['customer_name']:
+        errors.append("Вкажіть ім'я та прізвище.")
+    if not EMAIL_RE.match(form['email']):
+        errors.append('Вкажіть коректний email.')
+    if not PHONE_RE.match(form['phone']):
+        errors.append('Вкажіть телефон у форматі +380 XX XXX XX XX.')
+    if cart_is_empty:
+        errors.append('Кошик порожній.')
+    return errors
+
+
+def is_safe_redirect(url):
+    return bool(url) and url.startswith('/') and not url.startswith('//') and '\\' not in url
 
 @shop_bp.route('/shop')
 def shop():
@@ -102,7 +125,7 @@ def add_to_cart(car_id):
     # Повертаємо туди, звідки натиснули кнопку (зі збереженням фільтрів).
     # Дозволяємо лише внутрішні адреси нашого сайту ('/shop?...'), а не чужі сайти.
     next_url = request.form.get('next', '')
-    if not next_url.startswith('/') or next_url.startswith('//'):
+    if not is_safe_redirect(next_url):
         next_url = url_for('shop.shop')
     return redirect(next_url)
 
@@ -122,11 +145,7 @@ def cart():
 def update_cart(car_id):
     cart = get_cart()
     if car_id in cart:
-        try:
-            quantity = int(request.form.get('quantity', 1))
-        except ValueError:
-            quantity = 1
-        quantity = max(0, min(quantity, MAX_QUANTITY))
+        quantity = clamp_quantity(request.form.get('quantity', 1))
         if quantity == 0:
             del cart[car_id]
         else:
@@ -151,15 +170,7 @@ def checkout():
     form = {key: request.form.get(key, '').strip()
             for key in ('customer_name', 'email', 'phone', 'comment')}
 
-    errors = []
-    if not form['customer_name']:
-        errors.append("Вкажіть ім'я та прізвище.")
-    if not EMAIL_RE.match(form['email']):
-        errors.append('Вкажіть коректний email.')
-    if not PHONE_RE.match(form['phone']):
-        errors.append('Вкажіть телефон у форматі +380 XX XXX XX XX.')
-    if not get_cart():
-        errors.append('Кошик порожній.')
+    errors = validate_checkout(form, cart_is_empty=not get_cart())
 
     if errors:
         for error in errors:
