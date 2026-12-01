@@ -6,3 +6,7 @@ db.sqlite
 # Кеш Python
 __pycache__/
 *.pyc
+# pytest і покриття
+.pytest_cache/
+.coverage
+htmlcov/
