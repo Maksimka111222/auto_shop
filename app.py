@@ -6,12 +6,16 @@
 
 ЛР5: додано REST API (routes/api_v1.py, routes/api_v2.py), Swagger UI (/apidocs/)
 і централізовану обробку помилок: для адрес /api/... завжди JSON, для сайту — HTML-сторінки.
+
+ЛР8: конфігурація зі змінних середовища (DATABASE_PATH, SECRET_KEY, FLASK_DEBUG),
+маршрут /health для Docker HEALTHCHECK, запуск через Gunicorn або python app.py.
 """
 import os
+import sqlite3
 from datetime import datetime
 
 from flasgger import Swagger
-from flask import Flask, render_template, session, url_for
+from flask import Flask, jsonify, render_template, session, url_for
 from werkzeug.exceptions import HTTPException
 
 import models
@@ -23,13 +27,16 @@ from swagger_config import SWAGGER_CONFIG, SWAGGER_TEMPLATE
 
 app = Flask(__name__)
 
-# Шлях до файлу БД зберігаємо в конфігурації. Файл лежить поруч з app.py,
-# незалежно від того, з якої папки запущено застосунок.
-app.config['DATABASE'] = os.environ.get('DATABASE', os.path.join(app.root_path, 'db.sqlite'))
+# Шлях до файлу БД беремо зі змінної середовища DATABASE_PATH (у Docker це /app/data/database.db,
+# тобто папка з volume). Без змінної працюємо як раніше: db.sqlite поруч з app.py.
+# Стару назву змінної DATABASE теж підтримуємо, щоб нічого не зламати.
+app.config['DATABASE'] = (os.environ.get('DATABASE_PATH')
+                          or os.environ.get('DATABASE')
+                          or os.path.join(app.root_path, 'db.sqlite'))
 
 # Секретний ключ підписує cookie сесії (кошик, повідомлення, вхід користувача).
 # Для навчання є значення за замовчуванням; для реального сайту його задають
-# через змінну середовища SECRET_KEY.
+# через змінну середовища SECRET_KEY (у Docker це файл .env).
 app.secret_key = os.environ.get('SECRET_KEY', 'motorex-dev-key-change-me')
 
 # JSON з кирилицею без \uXXXX і з полями в тому порядку, в якому ми їх склали.
@@ -39,7 +46,11 @@ app.json.sort_keys = False
 # Після кожного запиту закриваємо з'єднання з БД (див. models.close_db).
 app.teardown_appcontext(models.close_db)
 
-# Під час запуску створюємо таблиці, яких ще немає (і додаємо нові колонки міграціями).
+# Папка для файлу БД має існувати до першого підключення.
+os.makedirs(os.path.dirname(os.path.abspath(app.config['DATABASE'])), exist_ok=True)
+
+# Таблиці створюємо на рівні модуля, а не в блоці __main__: тоді вони з'являються і при
+# python app.py, і при запуску через Gunicorn (app:app), і в тестах (import app).
 with app.app_context():
     models.init_db()
 
@@ -143,12 +154,24 @@ def home():
 def about():
     return render_template('about.html')
 
+
 @app.route('/api-demo')
 def api_demo():
     return render_template('api-demo.html')
 
 
+@app.route('/health')
+def health():
+    """Для Docker HEALTHCHECK: 200, якщо застосунок живий і БД відповідає на SELECT 1."""
+    try:
+        models.get_db().execute('SELECT 1').fetchone()
+    except sqlite3.Error as error:
+        return jsonify(status='unhealthy', database='error', error=str(error)), 503
+    return jsonify(status='healthy', database='connected'), 200
+
+
 if __name__ == '__main__':
-    # debug=True: автоматичний перезапуск після змін і детальні помилки.
-    # Використовується лише під час розробки.
-    app.run(debug=True)
+    # host='0.0.0.0': приймати з'єднання ззовні контейнера (127.0.0.1 бачить лише сам контейнер).
+    # debug вмикається тільки змінною FLASK_DEBUG=1 (у робочому режимі вона 0).
+    # Таблиці вже створено вище, на рівні модуля.
+    app.run(host='0.0.0.0', port=5000, debug=os.environ.get('FLASK_DEBUG') == '1')

@@ -10,7 +10,7 @@ import tempfile
 
 # 1) ДО імпорту app: app.py під час імпорту викликає models.init_db() для бази з
 #    os.environ['DATABASE']. Без цього рядка імпорт створював би/міняв робочу db.sqlite.
-os.environ['DATABASE'] = os.path.join(tempfile.mkdtemp(prefix='motorex-import-'), 'import.sqlite')
+os.environ['DATABASE_PATH'] = os.path.join(tempfile.mkdtemp(prefix='motorex-import-'), 'import.sqlite')
 
 import pytest  # noqa: E402
 

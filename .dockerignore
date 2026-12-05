@@ -1,0 +1,36 @@
+# Git і редактори
+.git
+.gitignore
+.github
+.vscode
+.idea
+.DS_Store
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+.venv
+venv
+env
+.pytest_cache
+.coverage
+htmlcov
+
+# Секрети й дані (БД живе у volume, а не в образі)
+.env
+data/
+backups/
+*.sqlite
+*.db
+
+# Службові файли Docker і документація
+Dockerfile
+.dockerignore
+compose*.yaml
+nginx.conf
+*.log
+lab-reports
+README.md
+TESTING.md
+postman_collection.json
