@@ -1,0 +1,45 @@
+name: motorex
+
+services:
+  web:
+    build: .
+    image: motorex-web:latest
+    container_name: flask_app
+    ports:
+      - "${WEB_PORT:-5000}:5000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /app/data/database.db
+    volumes:
+      - sqlite_data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Nginx запускається лише з профілем:  docker compose --profile nginx up -d
+  nginx:
+    profiles: ["nginx"]
+    image: nginx:alpine
+    container_name: nginx_proxy
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./static:/app/static:ro
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  sqlite_data:
