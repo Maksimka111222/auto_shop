@@ -4,7 +4,11 @@
 Скрипт можна запускати повторно: якщо дані вже є, він їх не дублює.
 Щоб почати «з чистого аркуша», видаліть файл db.sqlite і запустіть скрипт знову.
 """
-from app import app
+
+# -*- coding: utf-8 -*-
+
+import os
+
 import models
 
 # (марка, модель, кузов, пальне, коробка, рік, ціна $, фото, опис)
@@ -31,7 +35,8 @@ CARS = [
 
 # Демонстраційні облікові записи. Паролі — ЛИШЕ для навчального проєкту.
 USERS = [
-    ('Адміністратор MOTOREX', 'admin@motorex.ua', 'admin123', 'admin'),
+    # У хмарі пароль адміністратора задають змінною ADMIN_PASSWORD (див. .env.example)
+    ('Адміністратор MOTOREX', 'admin@motorex.ua', os.environ.get('ADMIN_PASSWORD', 'admin123'), 'admin'),
     ('Тестовий клієнт', 'client@motorex.ua', 'client123', 'client'),
 ]
 
@@ -42,7 +47,7 @@ def seed():
     for name, email, password, role in USERS:
         if models.get_user_by_email(email) is None:
             models.create_user(name, email, password, role)
-            print(f'Користувач {email} ({role}) створений, пароль: {password}')
+            print(f'Користувач {email} ({role}) створений')   # пароль у логи не виводимо
 
     if models.get_cars():
         print('Автомобілі вже є в базі — пропускаю.')
@@ -68,5 +73,8 @@ def seed():
 
 
 if __name__ == '__main__':
+    # app імпортуємо лише тут: так app.py може сам викликати seed() при старті (AUTO_SEED=1)
+    from app import app
+
     with app.app_context():
         seed()

@@ -4,10 +4,101 @@
 {% block title %}Адмін-панель{% endblock %}
 
 {% block content %}
+{# Смужки для рейтингів: ширина береться з поля share (0-100) #}
+{% macro bars(rows, value_key) %}
+{% if rows %}
+<ul class="space-y-3">
+    {% for row in rows %}
+    <li>
+        <div class="mb-1 flex justify-between gap-2 text-sm">
+            <span>{{ row['label'] }}</span>
+            <span class="font-semibold">{{ row[value_key] }}</span>
+        </div>
+        <div class="h-2 rounded-full bg-zinc-200">
+            <div class="h-2 rounded-full bg-red-600" style="width: {{ row['share'] }}%"></div>
+        </div>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="text-sm text-zinc-500">Даних поки немає.</p>
+{% endif %}
+{% endmacro %}
+
 <h1 class="text-3xl font-bold mb-4">Адмін-панель</h1>
 {{ admin_nav('dashboard') }}
 
+<!-- Ключові показники (скасовані замовлення не враховуються) -->
+<h2 class="text-xl font-bold mb-3">Аналітика</h2>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+    <div class="bg-white rounded-xl shadow p-6 border-t-4 border-red-600">
+        <p class="text-zinc-500">Виручка</p>
+        <p class="text-3xl font-extrabold my-2">{{ analytics['revenue']|money }}</p>
+    </div>
+    <div class="bg-white rounded-xl shadow p-6 border-t-4 border-red-600">
+        <p class="text-zinc-500">Замовлень</p>
+        <p class="text-3xl font-extrabold my-2">{{ analytics['orders_count'] }}</p>
+    </div>
+    <div class="bg-white rounded-xl shadow p-6 border-t-4 border-red-600">
+        <p class="text-zinc-500">Середній чек</p>
+        <p class="text-3xl font-extrabold my-2">{{ analytics['avg_order']|money }}</p>
+    </div>
+    <div class="bg-white rounded-xl shadow p-6 border-t-4 border-red-600">
+        <p class="text-zinc-500">Авто в наявності</p>
+        <p class="text-3xl font-extrabold my-2">{{ analytics['cars_in_stock'] }} <span class="text-lg font-semibold text-zinc-400">із {{ analytics['cars_total'] }}</span></p>
+        <p class="text-sm text-zinc-500">Середня ціна: {{ analytics['avg_price']|money }}</p>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+    <section class="bg-white rounded-xl shadow p-6">
+        <h3 class="font-bold mb-4">Топ марок за продажами (шт.)</h3>
+        {{ bars(analytics['top_brands'], 'units') }}
+    </section>
+    <section class="bg-white rounded-xl shadow p-6">
+        <h3 class="font-bold mb-4">Замовлення за статусами</h3>
+        {{ bars(analytics['by_status'], 'n') }}
+    </section>
+    <section class="bg-white rounded-xl shadow p-6">
+        <h3 class="font-bold mb-4">Найпопулярніші моделі (шт.)</h3>
+        {{ bars(analytics['top_cars'], 'units') }}
+    </section>
+    <section class="bg-white rounded-xl shadow p-6">
+        <h3 class="font-bold mb-4">Каталог за типом кузова</h3>
+        {{ bars(analytics['by_body'], 'n') }}
+    </section>
+</div>
+
+<!-- Що потребує уваги менеджера -->
+<h2 class="text-xl font-bold mb-3">Потребують уваги</h2>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
+    <a href="{{ url_for('admin.orders', status='Нове') }}" class="bg-white rounded-xl shadow p-5 hover:shadow-md transition-shadow">
+        <p class="text-zinc-500">Нові замовлення</p>
+        <p class="text-3xl font-extrabold">{{ analytics['new_orders'] }}</p>
+    </a>
+    <a href="{{ url_for('admin.test_drives', status='Нова') }}" class="bg-white rounded-xl shadow p-5 hover:shadow-md transition-shadow">
+        <p class="text-zinc-500">Нові заявки на тест-драйв</p>
+        <p class="text-3xl font-extrabold">{{ analytics['new_test_drives'] }}</p>
+    </a>
+    <a href="{{ url_for('admin.feedback') }}" class="bg-white rounded-xl shadow p-5 hover:shadow-md transition-shadow">
+        <p class="text-zinc-500">Неопрацьовані відгуки</p>
+        <p class="text-3xl font-extrabold">{{ analytics['new_feedback'] }}</p>
+    </a>
+</div>
+
+<!-- Експорт даних (CSV відкривається в Excel) -->
+<h2 class="text-xl font-bold mb-3">Експорт даних</h2>
+<div class="bg-white rounded-xl shadow p-6 mb-8 flex flex-wrap items-center gap-3">
+    <span class="text-zinc-600">Автомобілі:</span>
+    <a href="{{ url_for('export.export', dataset='cars', fmt='csv') }}" class="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white hover:bg-red-600 transition-colors duration-300">CSV</a>
+    <a href="{{ url_for('export.export', dataset='cars', fmt='json') }}" class="rounded-lg border border-zinc-300 px-4 py-2 font-semibold hover:border-red-600 hover:text-red-600 transition-colors duration-300">JSON</a>
+    <span class="ml-4 text-zinc-600">Замовлення:</span>
+    <a href="{{ url_for('export.export', dataset='orders', fmt='csv') }}" class="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white hover:bg-red-600 transition-colors duration-300">CSV</a>
+    <a href="{{ url_for('export.export', dataset='orders', fmt='json') }}" class="rounded-lg border border-zinc-300 px-4 py-2 font-semibold hover:border-red-600 hover:text-red-600 transition-colors duration-300">JSON</a>
+</div>
+
 <!-- Кількість записів у кожній таблиці БД -->
+<h2 class="text-xl font-bold mb-3">Розділи</h2>
 {% set cards = [
     ('Відгуки', stats['feedback'], 'admin.feedback'),
     ('Автомобілі', stats['cars'], 'admin.cars'),

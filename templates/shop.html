@@ -76,7 +76,7 @@
         {% if is_filtered %}
         <a href="{{ url_for('shop.shop') }}" class="text-zinc-600 underline hover:text-red-600">Скинути фільтри</a>
         {% endif %}
-        <span class="text-zinc-500 sm:ml-auto">Знайдено авто: <strong>{{ cars|length }}</strong></span>
+        <span class="text-zinc-500 sm:ml-auto">Знайдено авто: <strong>{{ total }}</strong></span>
     </div>
 </form>
 
@@ -85,20 +85,29 @@
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
     {% for car in cars %}
     <article class="bg-white rounded-xl shadow overflow-hidden flex flex-col">
-        <img src="{{ car['image']|car_image }}" alt="{{ car['brand'] }} {{ car['name'] }}" class="w-full h-48 object-cover">
+        <!-- loading="lazy": фото завантажується, лише коли картка наближається до екрана -->
+        <img src="{{ car['image']|car_image }}" alt="{{ car['brand'] }} {{ car['name'] }}" loading="lazy" decoding="async"
+             class="w-full h-48 object-cover {{ '' if car['in_stock'] else 'opacity-60 grayscale' }}">
         <div class="p-5 flex flex-col flex-1">
-            <span class="self-start bg-red-600 text-white text-xs font-semibold px-2 py-1 rounded mb-2">{{ car['body_type'] }}</span>
+            <div class="flex flex-wrap gap-2 mb-2">
+                <span class="self-start bg-red-600 text-white text-xs font-semibold px-2 py-1 rounded">{{ car['body_type'] }}</span>
+                {% if not car['in_stock'] %}
+                <span class="self-start bg-zinc-200 text-zinc-700 text-xs font-semibold px-2 py-1 rounded">Немає в наявності</span>
+                {% endif %}
+            </div>
             <h2 class="text-xl font-bold">{{ car['brand'] }} {{ car['name'] }}</h2>
             <p class="text-sm text-zinc-500 mb-3">{{ car['year'] }} • {{ car['fuel']|lower }} • {{ car['transmission']|lower }}</p>
             <p class="mb-4">{{ car['description'] }}</p>
             <div class="mt-auto">
                 <p class="text-2xl font-extrabold mb-3">{{ car['price']|money }}</p>
                 <div class="flex flex-wrap gap-2">
+                    {% if car['in_stock'] %}
                     <form action="{{ url_for('shop.add_to_cart', car_id=car['id']) }}" method="post">
                         <!-- Після додавання повертаємось на цю ж сторінку з тими ж фільтрами -->
                         <input type="hidden" name="next" value="{{ request.full_path }}">
                         <button type="submit" class="rounded-lg bg-zinc-900 px-4 py-2 font-semibold text-white hover:bg-red-600 transition-colors duration-300 cursor-pointer">До кошика</button>
                     </form>
+                    {% endif %}
                     <a href="{{ url_for('test_drive.book', car_id=car['id']) }}"
                        class="rounded-lg border border-zinc-300 px-4 py-2 font-semibold hover:border-red-600 hover:text-red-600 transition-colors duration-300">Тест-драйв</a>
                 </div>
@@ -107,6 +116,31 @@
     </article>
     {% endfor %}
 </div>
+
+<!-- Пагінація (ЛР9): посилання зберігають усі вибрані фільтри та сортування -->
+{% if pages > 1 %}
+<nav aria-label="Сторінки каталогу" class="mt-8 flex flex-wrap items-center justify-center gap-2">
+    {% if page > 1 %}
+    <a href="{{ url_for('shop.shop', page=page - 1, **query_args) }}" rel="prev"
+       class="rounded-lg border border-zinc-300 bg-white px-3 py-2 font-semibold hover:border-red-600 hover:text-red-600 transition-colors duration-300">← Назад</a>
+    {% endif %}
+    {% for number in page_numbers %}
+        {% if number is none %}
+        <span class="px-1 text-zinc-400" aria-hidden="true">…</span>
+        {% elif number == page %}
+        <span aria-current="page" class="rounded-lg bg-zinc-900 px-3 py-2 font-semibold text-white">{{ number }}</span>
+        {% else %}
+        <a href="{{ url_for('shop.shop', page=number, **query_args) }}"
+           class="rounded-lg border border-zinc-300 bg-white px-3 py-2 font-semibold hover:border-red-600 hover:text-red-600 transition-colors duration-300">{{ number }}</a>
+        {% endif %}
+    {% endfor %}
+    {% if page < pages %}
+    <a href="{{ url_for('shop.shop', page=page + 1, **query_args) }}" rel="next"
+       class="rounded-lg border border-zinc-300 bg-white px-3 py-2 font-semibold hover:border-red-600 hover:text-red-600 transition-colors duration-300">Далі →</a>
+    {% endif %}
+</nav>
+<p class="mt-3 text-center text-sm text-zinc-500">Сторінка {{ page }} з {{ pages }}</p>
+{% endif %}
 {% else %}
 <div class="bg-white rounded-xl shadow p-8 text-center">
     <p class="text-lg font-semibold mb-2">За вашим запитом авто не знайдено.</p>

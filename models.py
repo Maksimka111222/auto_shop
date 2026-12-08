@@ -137,6 +137,26 @@ MIGRATIONS = [
 ]
 
 
+# Індекси (ЛР9): прискорюють фільтри каталогу, сортування, JOIN-и та підрахунки в адмінці.
+# Створюються в init_db() ПІСЛЯ міграцій, бо деякі з них використовують додані колонки.
+# Підрядковий пошук LIKE '%текст%' індекс не прискорює, зате фільтри за маркою, кузовом,
+# пальним, ціною та зв'язки між таблицями працюють через індекси.
+INDEXES = [
+    'CREATE INDEX IF NOT EXISTS idx_cars_brand_name ON cars (brand, name)',
+    'CREATE INDEX IF NOT EXISTS idx_cars_body_type ON cars (body_type)',
+    'CREATE INDEX IF NOT EXISTS idx_cars_fuel ON cars (fuel)',
+    'CREATE INDEX IF NOT EXISTS idx_cars_price ON cars (price)',
+    'CREATE INDEX IF NOT EXISTS idx_cars_year ON cars (year DESC, id DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items (order_id)',
+    'CREATE INDEX IF NOT EXISTS idx_order_items_car ON order_items (car_id)',
+    'CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status)',
+    'CREATE INDEX IF NOT EXISTS idx_orders_user ON orders (user_id)',
+    'CREATE INDEX IF NOT EXISTS idx_test_drives_car ON test_drives (car_id)',
+    'CREATE INDEX IF NOT EXISTS idx_test_drives_user ON test_drives (user_id)',
+    'CREATE INDEX IF NOT EXISTS idx_feedback_processed ON feedback (is_processed, id DESC)',
+]
+
+
 def now():
     """Поточні дата й час у форматі, який зручно сортувати: 2026-11-16 14:05:00."""
     return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
@@ -170,6 +190,8 @@ def init_db():
         if column not in columns:
             # Назви таблиць/колонок беруться лише з нашого списку MIGRATIONS, не від користувача
             db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
+    for statement in INDEXES:
+        db.execute(statement)
     db.commit()
 
 
@@ -219,20 +241,24 @@ def count_rows(table):
 
 # --------------------------------------------------------------- автомобілі
 
-def search_cars(q='', brand='', body_type='', fuel='', transmission='',
-                price_min=None, price_max=None, sort='new'):
-    """Пошук і фільтрація авто (Рівень 3).
+def _escape_like(text):
+    """Екранує % і _ у пошуковому рядку: інакше запит «%» знаходив би всі авто."""
+    return text.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
 
-    WHERE будується з частин лише для тих фільтрів, які заповнені.
-    Самі значення фільтрів ідуть окремим списком params -> через `?`.
+
+def _car_filters(q, brand, body_type, fuel, transmission, price_min, price_max):
+    """Збирає WHERE-частину для пошуку авто. Повертає (текст умови, список параметрів).
+
+    Умова містить лише знаки `?`, самі значення фільтрів ідуть окремим списком (без SQL-ін'єкцій).
     """
     conditions = []
     params = []
 
     if q:
         # Шукаємо і в марці, і в моделі, і в описі
-        conditions.append("(brand || ' ' || name LIKE ? OR description LIKE ?)")
-        params += [f'%{q}%', f'%{q}%']
+        pattern = f'%{_escape_like(q)}%'
+        conditions.append("(brand || ' ' || name LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')")
+        params += [pattern, pattern]
     if brand:
         conditions.append('brand = ?')
         params.append(brand)
@@ -252,12 +278,28 @@ def search_cars(q='', brand='', body_type='', fuel='', transmission='',
         conditions.append('price <= ?')
         params.append(price_max)
 
-    sql = 'SELECT * FROM cars'
-    if conditions:
-        sql += ' WHERE ' + ' AND '.join(conditions)
-    # Сортування — тільки з білого списку SORT_OPTIONS
+    where = (' WHERE ' + ' AND '.join(conditions)) if conditions else ''
+    return where, params
+
+
+def search_cars(q='', brand='', body_type='', fuel='', transmission='',
+                price_min=None, price_max=None, sort='new', limit=None, offset=0):
+    """Пошук і фільтрація авто (Рівень 3). Для пагінації (ЛР9) передайте limit і offset."""
+    where, params = _car_filters(q, brand, body_type, fuel, transmission, price_min, price_max)
+    sql = 'SELECT * FROM cars' + where
+    # Сортування: у SQL потрапляє лише рядок із білого списку SORT_OPTIONS
     sql += ' ORDER BY ' + SORT_OPTIONS.get(sort, SORT_OPTIONS['new'])[1]
+    if limit is not None:
+        sql += ' LIMIT ? OFFSET ?'
+        params += [int(limit), int(offset)]
     return get_db().execute(sql, params).fetchall()
+
+
+def count_cars(q='', brand='', body_type='', fuel='', transmission='',
+               price_min=None, price_max=None):
+    """Скільки авто підходить під фільтри (для лічильника й кількості сторінок)."""
+    where, params = _car_filters(q, brand, body_type, fuel, transmission, price_min, price_max)
+    return get_db().execute('SELECT COUNT(*) FROM cars' + where, params).fetchone()[0]
 
 
 def get_brands():

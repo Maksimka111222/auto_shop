@@ -3,6 +3,7 @@ import sqlite3
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+import analytics
 import models
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
@@ -29,7 +30,7 @@ def dashboard():
         'test_drives': models.count_rows('test_drives'),
         'users': models.count_rows('users'),
     }
-    return render_template('admin/dashboard.html', stats=stats)
+    return render_template('admin/dashboard.html', stats=stats, analytics=analytics.get_dashboard_stats())
 
 
 # ------------------------------------------------------------------ відгуки

@@ -3,7 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="MOTOREX: онлайн-автосалон. Каталог автомобілів з пошуком, фільтрами та замовленням онлайн.">
+    <meta name="theme-color" content="#18181b">
     <title>{% block title %}MOTOREX{% endblock %} — MOTOREX</title>
+    <!-- Іконка вкладки (вбудований SVG): браузер більше не шукає /favicon.ico і не отримує 404 -->
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23dc2626'/%3E%3Ctext x='16' y='23' font-size='20' font-weight='700' text-anchor='middle' fill='white' font-family='Arial'%3EM%3C/text%3E%3C/svg%3E">
     <!-- Tailwind CSS 4 через CDN (для навчання та прототипів) -->
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <style>
@@ -38,16 +42,59 @@
         .open .line3 {
             transform: translateY(-7px) rotate(-45deg);
         }
+
+        /* Повідомлення-тости (ЛР9): плавна поява і зникнення */
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateX(1rem); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        .toast {
+            animation: toastIn 0.3s ease-out;
+            transition: opacity 0.3s, transform 0.3s;
+        }
+        .toast-hide {
+            opacity: 0;
+            transform: translateX(1rem);
+        }
+
+        /* Індикатор завантаження на кнопках форм */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .spinner {
+            display: inline-block;
+            width: 1em;
+            height: 1em;
+            border: 2px solid currentColor;
+            border-right-color: transparent;
+            border-radius: 9999px;
+            animation: spin 0.7s linear infinite;
+            vertical-align: -0.15em;
+        }
+        button[data-loading] {
+            opacity: 0.75;
+            cursor: wait;
+        }
+
+        /* Користувачам, які вимкнули анімації в системі, анімації не показуємо */
+        @media (prefers-reduced-motion: reduce) {
+            .toast, .spinner, .animate-slide-down, .animate-slide-up {
+                animation-duration: 0.01ms;
+                transition-duration: 0.01ms;
+            }
+        }
     </style>
 </head>
 <body class="bg-zinc-100 text-zinc-800 min-h-screen flex flex-col">
+    <!-- Посилання для користувачів клавіатури: пропустити меню -->
+    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">Перейти до вмісту</a>
+
     <!-- Пункти меню описані ОДИН раз і використовуються і для широкого, і для мобільного меню -->
     {% set nav_links = [
         ('home', 'Головна'),
         ('shop.shop', 'Магазин'),
         ('about', 'Про нас'),
         ('feedback.contact', "Зворотний зв'язок"),
-        ('api_demo', 'API-демо'),
     ] %}
 
     <nav class="bg-zinc-900 p-4 shadow-md">
@@ -106,21 +153,23 @@
         </div>
     </nav>
 
-    <main class="container mx-auto mt-8 p-4 flex-1">
-        <!-- Повідомлення flash (успіх / помилка) після дій користувача -->
+    <!-- Тости: повідомлення flash (успіх / помилка). Зникають самі; без JavaScript лишаються на екрані -->
+    <div id="toast-container" aria-live="polite"
+         class="fixed top-4 right-4 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-3">
         {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-        <div class="mb-6 space-y-2">
-            {% for category, message in messages %}
-            <div role="alert"
-                 class="rounded-lg border px-4 py-3 {{ 'border-red-300 bg-red-50 text-red-800' if category == 'error' else 'border-green-300 bg-green-50 text-green-800' }}">
-                {{ message }}
-            </div>
-            {% endfor %}
+        {% for category, message in messages %}
+        <div role="alert" data-toast data-type="{{ 'error' if category == 'error' else 'success' }}"
+             class="toast flex items-start gap-3 rounded-lg border px-4 py-3 shadow-lg {{ 'border-red-300 bg-red-50 text-red-800' if category == 'error' else 'border-green-300 bg-green-50 text-green-800' }}">
+            <span aria-hidden="true" class="font-bold">{{ '!' if category == 'error' else '✓' }}</span>
+            <p class="flex-1">{{ message }}</p>
+            <button type="button" data-toast-close aria-label="Закрити повідомлення"
+                    class="cursor-pointer text-lg leading-none opacity-60 hover:opacity-100">&times;</button>
         </div>
-        {% endif %}
+        {% endfor %}
         {% endwith %}
+    </div>
 
+    <main id="main" class="container mx-auto mt-8 p-4 flex-1">
         {% block content %}{% endblock %}
     </main>
 
@@ -132,6 +181,7 @@
     </footer>
 
     <script>
+        // ---------- Мобільне меню
         const mobileMenuButton = document.getElementById('mobile-menu-button');
         const mobileMenu = document.getElementById('mobile-menu');
 
@@ -150,6 +200,77 @@
                     mobileMenu.classList.add('hidden');
                 }, 300);
             }
+        });
+
+        // ---------- Тости: автоматичне зникнення і кнопка закриття
+        const toastContainer = document.getElementById('toast-container');
+
+        function dismissToast(toast) {
+            toast.classList.add('toast-hide');
+            setTimeout(() => toast.remove(), 300);
+        }
+
+        function armToast(toast) {
+            // Помилки показуємо довше, ніж повідомлення про успіх
+            const delay = toast.dataset.type === 'error' ? 8000 : 5000;
+            let timer = setTimeout(() => dismissToast(toast), delay);
+            // Поки курсор над повідомленням, воно не зникає
+            toast.addEventListener('mouseenter', () => clearTimeout(timer));
+            toast.addEventListener('mouseleave', () => { timer = setTimeout(() => dismissToast(toast), 2000); });
+            toast.querySelector('[data-toast-close]').addEventListener('click', () => dismissToast(toast));
+        }
+
+        toastContainer.querySelectorAll('[data-toast]').forEach(armToast);
+
+        // Показати тост із JavaScript: showToast('Збережено', 'success') або showToast('Помилка', 'error')
+        window.showToast = function (message, type = 'success') {
+            const toast = document.createElement('div');
+            const isError = type === 'error';
+            toast.setAttribute('role', 'alert');
+            toast.dataset.toast = '';
+            toast.dataset.type = isError ? 'error' : 'success';
+            toast.className = 'toast flex items-start gap-3 rounded-lg border px-4 py-3 shadow-lg ' +
+                (isError ? 'border-red-300 bg-red-50 text-red-800' : 'border-green-300 bg-green-50 text-green-800');
+            const icon = document.createElement('span');
+            icon.className = 'font-bold';
+            icon.setAttribute('aria-hidden', 'true');
+            icon.textContent = isError ? '!' : '✓';
+            const text = document.createElement('p');
+            text.className = 'flex-1';
+            text.textContent = message;   // textContent, а не innerHTML: текст не може містити HTML
+            const close = document.createElement('button');
+            close.type = 'button';
+            close.dataset.toastClose = '';
+            close.setAttribute('aria-label', 'Закрити повідомлення');
+            close.className = 'cursor-pointer text-lg leading-none opacity-60 hover:opacity-100';
+            close.innerHTML = '&times;';
+            toast.append(icon, text, close);
+            toastContainer.append(toast);
+            armToast(toast);
+        };
+
+        // ---------- Індикатор завантаження: після відправки форми кнопка показує спінер
+        document.addEventListener('submit', (event) => {
+            const form = event.target;
+            if (event.defaultPrevented || form.hasAttribute('data-no-loading')) return;
+            const button = event.submitter || form.querySelector('button[type="submit"]');
+            if (!button || button.dataset.loading) return;
+            // Відкладаємо на мить, щоб браузер встиг відправити форму разом зі значенням кнопки
+            setTimeout(() => {
+                button.dataset.loading = '1';
+                button.dataset.label = button.innerHTML;
+                button.disabled = true;
+                button.innerHTML = '<span class="spinner" aria-hidden="true"></span> Зачекайте…';
+            }, 0);
+        });
+
+        // Кнопка «Назад» у браузері повертає сторінку з кешу: знімаємо стан завантаження
+        window.addEventListener('pageshow', () => {
+            document.querySelectorAll('button[data-loading]').forEach((button) => {
+                button.innerHTML = button.dataset.label;
+                button.disabled = false;
+                delete button.dataset.loading;
+            });
         });
     </script>
 </body>
