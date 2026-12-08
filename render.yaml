@@ -1,0 +1,22 @@
+# Render Blueprint: розгортання з Dockerfile.
+# Файлова система безкоштовного плану тимчасова: база очищується при кожному перезапуску,
+# тому AUTO_SEED=1 щоразу додає демо-дані. Render сам задає змінну PORT (за замовчуванням 10000).
+services:
+  - type: web
+    name: motorex
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: FLASK_DEBUG
+        value: "0"
+      - key: AUTO_SEED
+        value: "1"
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: ADMIN_PASSWORD
+        sync: false

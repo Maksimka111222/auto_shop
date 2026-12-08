@@ -7,3 +7,4 @@ MarkupSafe==3.0.4
 Werkzeug==3.1.9
 flasgger==0.9.7.1
 gunicorn==23.0.0
+setuptools<81

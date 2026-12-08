@@ -1,0 +1,5 @@
+# Залежності для розробки і тестів: pip install -r requirements-dev.txt
+# Версії pytest і pytest-cov підставте свої (команда pip show pytest pytest-cov).
+-r requirements.txt
+pytest
+pytest-cov

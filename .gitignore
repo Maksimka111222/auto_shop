@@ -14,3 +14,15 @@ htmlcov/
 .env
 data/
 backups/
+# Added for lab 9
+.env
+data/
+backups/
+*.sqlite
+*.db
+.pytest_cache/
+.coverage
+htmlcov/
+__pycache__/
+.venv/
+.DS_Store
